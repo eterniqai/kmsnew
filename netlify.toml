@@ -1,0 +1,107 @@
+# Netlify Configuration for Next.js 14
+[build]
+  # Use optimization script that installs all deps, builds, then optimizes (removes dev deps and unnecessary binaries)
+  # Alternative: Use optimize-for-netlify.sh for production-only install (may fail if dev deps needed for build)
+  command = "chmod +x scripts/optimize-for-netlify-full.sh && bash scripts/optimize-for-netlify-full.sh"
+  publish = ".next"
+  # The optimization script handles: npm ci, prisma generate, npm run build, npm prune, binary cleanup
+  # Note: standalone mode is enabled in next.config.js to reduce bundle size
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NPM_FLAGS = "--legacy-peer-deps"
+  # Reduce bundle size by optimizing dependencies
+  NODE_OPTIONS = "--max-old-space-size=4096"
+  # Skip type checking and linting during build for faster deployment
+  SKIP_ENV_VALIDATION = "true"
+  # Fix SWC build issues
+  NETLIFY_USE_PNPM = "false"
+  NETLIFY_USE_YARN = "false"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Optimize function size - use esbuild bundler to tree-shake and minimize function code
+# esbuild will bundle and optimize the function, excluding externalized dependencies
+[functions]
+  node_bundler = "esbuild"
+  # Externalize heavy dependencies - these will NOT be bundled, loaded from node_modules at runtime
+  # This significantly reduces bundle size by excluding large packages
+  external_node_modules = [
+    "@prisma/client",
+    "prisma",
+    "pg",
+    "bcryptjs",
+    "jsonwebtoken",
+    "nodemailer",
+    "@aws-sdk/client-s3",
+    "@aws-sdk/s3-request-presigner",
+    "@aws-sdk/client-sso",
+    "@aws-sdk/client-sso-oidc",
+    "@aws-sdk/credential-providers",
+    "@aws-sdk/middleware-stack",
+    "@aws-sdk/shared-ini-file-loader",
+    "@aws-sdk/util-credentials",
+    "cloudinary",
+    "pdf-parse",
+    "exceljs",
+    "jspdf",
+    "jsdom",
+    "isomorphic-dompurify",
+    "twilio",
+    "csv-parser",
+    "@upstash/ratelimit",
+    "@upstash/redis",
+    "date-fns",
+    "uuid",
+    "zod",
+    "next",
+    "react",
+    "react-dom",
+    "next-auth",
+    "@hookform/resolvers",
+    "react-hook-form",
+    "recharts",
+    "lucide-react",
+    "tailwind-merge",
+    "tailwindcss-animate",
+    "class-variance-authority",
+    "clsx",
+    "react-hot-toast"
+  ]
+  # Include ONLY the Prisma query engine binary - required for runtime database queries
+  # DO NOT include .env files - use Netlify environment variables instead
+  included_files = [
+    "node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node",
+    "node_modules/@prisma/engines/**/libquery_engine-rhel-openssl-3.0.x.so.node"
+  ]
+  # Note: File exclusions are handled in:
+  # 1. next.config.js via outputFileTracingExcludes (excludes .next artifacts)
+  # 2. .netlifyignore file (excludes build artifacts from deployment)
+  # These prevent .next build artifacts from being included in the function bundle
+
+# Required environment variables (set these in Netlify dashboard under Site settings → Environment variables)
+# See NETLIFY_ENV_VARIABLES.md for complete checklist
+# 
+# CRITICAL (Required):
+# DATABASE_URL=postgresql://user:password@host:port/database?sslmode=require
+# JWT_SECRET=your-secret-jwt-key-here (min 32 chars)
+# CSRF_SECRET=your-csrf-secret-key-here (min 32 chars)
+# NEXTAUTH_SECRET=your-nextauth-secret-key-here (min 32 chars)
+# NEXTAUTH_URL=https://your-site-name.netlify.app
+# NODE_ENV=production
+#
+# IMPORTANT (For OTP):
+# TWILIO_ACCOUNT_SID=your-twilio-account-sid
+# TWILIO_AUTH_TOKEN=your-twilio-auth-token
+# TWILIO_PHONE_NUMBER=+1234567890
+# GMAIL_USER=your-email@gmail.com
+# GMAIL_APP_PASSWORD=your-gmail-app-password
+#
+# OPTIONAL (For file uploads):
+# STORJ_ACCESS_KEY_ID=your-storj-access-key
+# STORJ_SECRET_ACCESS_KEY=your-storj-secret-key
+# STORJ_ENDPOINT=https://gateway.storjshare.io
+# STORJ_REGION=global
+# STORJ_BUCKET_NAME=kmselection
